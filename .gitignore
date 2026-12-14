@@ -1,0 +1,49 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*.auto.tfvars
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# AWS
+.aws/
+credentials
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.yaml
+secrets.yml
+
+# Kubernetes
+kubeconfig
+kubeconfig-*
+
+# Temporary files
+*.log
+*.tmp
+*.bak
+
+# Editors
+.vscode/
+.idea/
+.DS_Store
+
+# Evidence
+evidence/
+screenshots/
+
+# Keep Terraform dependency locks
+!.terraform.lock.hcl
