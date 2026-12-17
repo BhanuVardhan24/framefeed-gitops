@@ -1,0 +1,145 @@
+apiVersion: batch/v1
+kind: Job
+
+metadata:
+  name: framefeed-database-bootstrap
+  namespace: framefeed
+
+spec:
+  backoffLimit: 2
+
+  activeDeadlineSeconds: 600
+
+  template:
+    metadata:
+      labels:
+        app: framefeed-database-bootstrap
+
+    spec:
+      serviceAccountName: framefeed-bootstrap
+
+      restartPolicy: Never
+
+      containers:
+        - name: bootstrap
+
+          image: 873655192088.dkr.ecr.ap-south-1.amazonaws.com/framefeed/app@sha256:91bb095785d27199cc56b890751514a19d01e6002b4b908d695e7b01d29a9d18
+
+          imagePullPolicy: IfNotPresent
+
+          envFrom:
+            - configMapRef:
+                name: framefeed-config
+
+            - secretRef:
+                name: framefeed-runtime
+
+          env:
+            - name: MASTER_SECRET_ARN
+              value: "__MASTER_SECRET_ARN__"
+
+            - name: RUNTIME_SECRET_ID
+              value: "framefeed/v1/runtime"
+
+          command:
+            - python
+            - -u
+            - -c
+
+          args:
+            - |
+              import json
+              import os
+              import runpy
+              from urllib.parse import urlparse
+
+              import boto3
+              import psycopg
+              from psycopg import sql
+
+              sm = boto3.client(
+                  "secretsmanager",
+                  region_name=os.environ["AWS_REGION"]
+              )
+
+              def get_secret(secret_id):
+                  result = sm.get_secret_value(
+                      SecretId=secret_id
+                  )
+                  return json.loads(result["SecretString"])
+
+              master = get_secret(
+                  os.environ["MASTER_SECRET_ARN"]
+              )
+
+              runtime = get_secret(
+                  os.environ["RUNTIME_SECRET_ID"]
+              )
+
+              target = urlparse(
+                  runtime["DATABASE_URL"]
+              )
+
+              app_user = "framefeed_app"
+              app_password = runtime["APP_DB_PASSWORD"]
+
+              print("Connecting to RDS as bootstrap administrator")
+
+              with psycopg.connect(
+                  host=target.hostname,
+                  port=target.port,
+                  dbname="framefeed",
+                  user=master["username"],
+                  password=master["password"],
+                  sslmode="require",
+                  connect_timeout=15
+              ) as conn:
+
+                  exists = conn.execute(
+                      "SELECT 1 FROM pg_roles WHERE rolname = %s",
+                      (app_user,)
+                  ).fetchone()
+
+                  if not exists:
+                      conn.execute(
+                          sql.SQL(
+                              "CREATE ROLE {} LOGIN PASSWORD {}"
+                          ).format(
+                              sql.Identifier(app_user),
+                              sql.Literal(app_password)
+                          )
+                      )
+                      print("Application role created")
+
+                  else:
+                      print("Application role already exists")
+
+                  conn.execute(
+                      "GRANT CONNECT ON DATABASE framefeed TO framefeed_app"
+                  )
+
+                  conn.execute(
+                      "GRANT USAGE, CREATE ON SCHEMA public TO framefeed_app"
+                  )
+
+              print("Initializing application schema")
+
+              os.environ["DATABASE_URL"] = runtime["DATABASE_URL"]
+
+              os.environ["DEMO_PASS"] = runtime["DEMO_PASS"]
+
+              runpy.run_module(
+                  "app.init",
+                  run_name="__main__"
+              )
+
+              print("Database bootstrap completed successfully")
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+
+            limits:
+              cpu: 500m
+              memory: 512Mi

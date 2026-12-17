@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: framefeed-config
+  namespace: framefeed
+
+data:
+  AWS_REGION: "ap-south-1"
+
+  RAW_BUCKET: "framefeed-raw-873655192088-ap-south-1"
+
+  DERIVED_BUCKET: "framefeed-derived-873655192088-ap-south-1"
+
+  QUEUE_URL: "https://sqs.ap-south-1.amazonaws.com/873655192088/framefeed-media-processing"
+
+  UPLOAD_TABLE: "framefeed-uploads"
+
+  AWS_EC2_METADATA_DISABLED: "true"
