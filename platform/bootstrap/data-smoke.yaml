@@ -1,0 +1,135 @@
+apiVersion: batch/v1
+kind: Job
+
+metadata:
+  name: framefeed-data-smoke
+  namespace: framefeed
+
+spec:
+  backoffLimit: 1
+
+  activeDeadlineSeconds: 300
+
+  template:
+    spec:
+      serviceAccountName: framefeed-posts
+
+      restartPolicy: Never
+
+      containers:
+        - name: smoke
+
+          image: 873655192088.dkr.ecr.ap-south-1.amazonaws.com/framefeed/app@sha256:91bb095785d27199cc56b890751514a19d01e6002b4b908d695e7b01d29a9d18
+
+          envFrom:
+            - configMapRef:
+                name: framefeed-config
+
+            - secretRef:
+                name: framefeed-runtime
+
+          command:
+            - python
+            - -u
+            - -c
+
+          args:
+            - |
+              import os
+              import uuid
+
+              import psycopg
+              import redis
+
+              print("Testing PostgreSQL")
+
+              with psycopg.connect(
+                  os.environ["DATABASE_URL"],
+                  connect_timeout=15
+              ) as conn:
+
+                  current_user = conn.execute(
+                      "SELECT current_user"
+                  ).fetchone()[0]
+
+                  assert current_user == "framefeed_app"
+
+                  print("Database user:", current_user)
+
+                  tables = conn.execute(
+                      """
+                      SELECT table_name
+                      FROM information_schema.tables
+                      WHERE table_schema = 'public'
+                      """
+                  ).fetchall()
+
+                  actual = {row[0] for row in tables}
+
+                  expected = {
+                      "users",
+                      "items",
+                      "likes",
+                      "comments",
+                      "revision"
+                  }
+
+                  assert expected.issubset(actual)
+
+                  print("Application tables verified")
+
+                  count = conn.execute(
+                      """
+                      SELECT COUNT(*)
+                      FROM users
+                      WHERE name IN ('bhanu','maya','arjun')
+                      """
+                  ).fetchone()[0]
+
+                  assert count == 3
+
+                  print("Three demonstration users verified")
+
+                  revision = conn.execute(
+                      "SELECT rev FROM revision WHERE id=1"
+                  ).fetchone()
+
+                  assert revision is not None
+
+                  print("Timeline revision verified")
+
+              print("Testing Redis")
+
+              client = redis.Redis.from_url(
+                  os.environ["REDIS_URL"],
+                  socket_connect_timeout=10,
+                  socket_timeout=10,
+                  decode_responses=True
+              )
+
+              assert client.ping()
+
+              key = "framefeed:smoke:" + str(uuid.uuid4())
+
+              client.setex(
+                  key,
+                  60,
+                  "connection-successful"
+              )
+
+              assert client.get(key) == "connection-successful"
+
+              client.delete(key)
+
+              print("Redis TLS authentication successful")
+              print("Redis read/write successful")
+              print("ALL DATA SMOKE TESTS PASSED")
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+
+            limits:
+              cpu: 250m
+              memory: 256Mi

@@ -1,0 +1,109 @@
+apiVersion: batch/v1
+kind: Job
+
+metadata:
+  name: framefeed-worker-smoke
+  namespace: framefeed
+
+spec:
+  backoffLimit: 1
+
+  activeDeadlineSeconds: 300
+
+  template:
+    spec:
+      serviceAccountName: framefeed-worker
+
+      restartPolicy: Never
+
+      containers:
+        - name: worker-smoke
+
+          image: 873655192088.dkr.ecr.ap-south-1.amazonaws.com/framefeed/app@sha256:91bb095785d27199cc56b890751514a19d01e6002b4b908d695e7b01d29a9d18
+
+          envFrom:
+            - configMapRef:
+                name: framefeed-config
+
+          command:
+            - python
+            - -u
+            - -c
+
+          args:
+            - |
+              import os
+              import uuid
+              import boto3
+
+              region = os.environ["AWS_REGION"]
+
+              sts = boto3.client("sts", region_name=region)
+
+              identity = sts.get_caller_identity()
+
+              assert identity["Account"] == "873655192088"
+
+              assert "assumed-role/framefeed-worker-role/" in identity["Arn"]
+
+              print("Worker Pod Identity verified")
+
+              sqs = boto3.client("sqs", region_name=region)
+
+              queue = sqs.get_queue_attributes(
+                  QueueUrl=os.environ["QUEUE_URL"],
+                  AttributeNames=[
+                      "VisibilityTimeout",
+                      "ApproximateNumberOfMessages"
+                  ]
+              )
+
+              print("SQS attributes:", queue["Attributes"])
+
+              ddb = boto3.client(
+                  "dynamodb",
+                  region_name=region
+              )
+
+              table = ddb.describe_table(
+                  TableName=os.environ["UPLOAD_TABLE"]
+              )
+
+              assert table["Table"]["TableStatus"] == "ACTIVE"
+
+              ddb.get_item(
+                  TableName=os.environ["UPLOAD_TABLE"],
+                  Key={
+                      "upload_id": {
+                          "S": "smoke-" + str(uuid.uuid4())
+                      }
+                  }
+              )
+
+              print("DynamoDB read permission verified")
+
+              s3 = boto3.client("s3", region_name=region)
+
+              key = "published/phase9-smoke-" + str(uuid.uuid4()) + ".txt"
+
+              result = s3.put_object(
+                  Bucket=os.environ["DERIVED_BUCKET"],
+                  Key=key,
+                  Body=b"FrameFeed worker connectivity test",
+                  ContentType="text/plain"
+              )
+
+              print("SMOKE_KEY=" + key)
+              print("SMOKE_VERSION=" + result["VersionId"])
+
+              print("S3 write permission verified")
+              print("WORKER AWS SMOKE TESTS PASSED")
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+
+            limits:
+              cpu: 250m
+              memory: 256Mi
