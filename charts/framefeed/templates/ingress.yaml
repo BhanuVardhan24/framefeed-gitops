@@ -1,0 +1,61 @@
+{{- if .Values.ingress.enabled }}
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+
+metadata:
+  name: framefeed-web
+
+  annotations:
+    alb.ingress.kubernetes.io/load-balancer-name: {{ .Values.ingress.loadBalancerName | quote }}
+
+    alb.ingress.kubernetes.io/scheme: {{ .Values.ingress.scheme | quote }}
+
+    alb.ingress.kubernetes.io/target-type: {{ .Values.ingress.targetType | quote }}
+
+    alb.ingress.kubernetes.io/inbound-cidrs: {{ .Values.ingress.inboundCidrs | quote }}
+
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+
+    alb.ingress.kubernetes.io/healthcheck-path: {{ .Values.ingress.healthCheckPath | quote }}
+
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+
+    alb.ingress.kubernetes.io/healthcheck-port: traffic-port
+
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+
+    alb.ingress.kubernetes.io/success-codes: "200"
+
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
+
+    alb.ingress.kubernetes.io/tags: Project=FrameFeed,Environment=production,ManagedBy=AWSLoadBalancerController
+
+    alb.ingress.kubernetes.io/actions.framefeed-web-root: >-
+      {"type":"forward","forwardConfig":{"targetGroups":[{"serviceName":"framefeed-web-stable","servicePort":"8000","weight":100},{"serviceName":"framefeed-web-canary","servicePort":"8000","weight":0}]}}
+
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+
+            backend:
+              service:
+                name: framefeed-web-root
+
+                port:
+                  name: use-annotation
+
+{{- end }}

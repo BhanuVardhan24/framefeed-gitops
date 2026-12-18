@@ -1,0 +1,86 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+
+metadata:
+  name: framefeed-web
+
+  labels:
+    app: framefeed-web
+    environment: {{ .Values.environment }}
+
+spec:
+  replicas: {{ .Values.web.replicas }}
+
+  revisionHistoryLimit: {{ .Values.rollout.revisionHistoryLimit }}
+
+  selector:
+    matchLabels:
+      app: framefeed-web
+
+  template:
+    metadata:
+      labels:
+        app: framefeed-web
+        component: web
+        environment: {{ .Values.environment }}
+
+    spec:
+      serviceAccountName: framefeed-web
+
+      terminationGracePeriodSeconds: 30
+
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: framefeed-web
+
+      containers:
+        - name: web
+
+          image: {{ include "framefeed.image" (dict "root" . "digest" .Values.web.digest) | quote }}
+
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
+
+          env:
+            - name: ROLE
+              value: "web"
+
+          envFrom:
+            {{- include "framefeed.envFrom" . | nindent 12 }}
+
+          securityContext:
+            {{- include "framefeed.securityContext" . | nindent 12 }}
+
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+
+          {{- include "framefeed.probes" . | nindent 10 }}
+
+  strategy:
+    canary:
+      stableService: framefeed-web-stable
+
+      canaryService: framefeed-web-canary
+
+      maxSurge: 1
+
+      maxUnavailable: 0
+
+      scaleDownDelaySeconds: {{ .Values.rollout.scaleDownDelaySeconds }}
+
+      trafficRouting:
+        alb:
+          ingress: framefeed-web
+          servicePort: {{ .Values.containerPort }}
+          rootService: framefeed-web-root
+
+      steps:
+        {{- toYaml .Values.rollout.steps | nindent 8 }}

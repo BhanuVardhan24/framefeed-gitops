@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: framefeed-web-stable
+
+  labels:
+    app: framefeed-web
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: framefeed-web
+
+  ports:
+    - name: http
+      port: {{ .Values.containerPort }}
+      targetPort: http
+      protocol: TCP
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: framefeed-web-canary
+
+  labels:
+    app: framefeed-web
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: framefeed-web
+
+  ports:
+    - name: http
+      port: {{ .Values.containerPort }}
+      targetPort: http
+      protocol: TCP
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: framefeed-web-root
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: framefeed-web
+
+  ports:
+    - name: http
+      port: {{ .Values.containerPort }}
+      targetPort: http
+      protocol: TCP
+
+{{- range $name, $service := .Values.services }}
+
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: {{ $name }}
+
+  labels:
+    app: framefeed-{{ $name }}
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: framefeed-{{ $name }}
+
+  ports:
+    - name: http
+      port: {{ $.Values.containerPort }}
+      targetPort: http
+      protocol: TCP
+
+{{- end }}

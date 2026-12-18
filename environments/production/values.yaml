@@ -1,0 +1,41 @@
+environment: production
+
+image:
+  repository: 873655192088.dkr.ecr.ap-south-1.amazonaws.com/framefeed/app
+
+  digest: "sha256:91bb095785d27199cc56b890751514a19d01e6002b4b908d695e7b01d29a9d18"
+
+  pullPolicy: IfNotPresent
+
+configMapName: framefeed-config
+
+secretName: framefeed-runtime
+
+web:
+  replicas: 2
+
+services:
+  photos:
+    replicas: 1
+
+  reels:
+    replicas: 1
+
+  posts:
+    replicas: 1
+
+worker:
+  replicas: 1
+
+ingress:
+  enabled: true
+
+  loadBalancerName: framefeed-production
+
+  scheme: internet-facing
+
+  targetType: ip
+
+  inboundCidrs: "0.0.0.0/0"
+
+  healthCheckPath: /ready

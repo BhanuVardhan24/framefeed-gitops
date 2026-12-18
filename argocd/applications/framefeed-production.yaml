@@ -1,0 +1,66 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+
+metadata:
+  name: framefeed-production
+  namespace: argocd
+
+spec:
+  project: framefeed
+
+  source:
+    repoURL: https://github.com/BhanuVardhan24/framefeed-gitops.git
+
+    targetRevision: main
+
+    path: charts/framefeed
+
+    helm:
+      releaseName: framefeed
+
+      valueFiles:
+        - ../../environments/production/values.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+
+    namespace: framefeed
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+
+    syncOptions:
+      - CreateNamespace=false
+      - RespectIgnoreDifferences=true
+
+    retry:
+      limit: 5
+
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+
+  ignoreDifferences:
+    - group: ""
+      kind: Service
+      name: framefeed-web-stable
+
+      jsonPointers:
+        - /spec/selector/rollouts-pod-template-hash
+
+    - group: ""
+      kind: Service
+      name: framefeed-web-canary
+
+      jsonPointers:
+        - /spec/selector/rollouts-pod-template-hash
+
+    - group: networking.k8s.io
+      kind: Ingress
+      name: framefeed-web
+
+      jsonPointers:
+        - /metadata/annotations/alb.ingress.kubernetes.io~1actions.framefeed-web-root
