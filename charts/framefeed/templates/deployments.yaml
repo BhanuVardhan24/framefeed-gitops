@@ -1,0 +1,128 @@
+{{- range $name, $service := .Values.services }}
+---
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: framefeed-{{ $name }}
+
+  labels:
+    app: framefeed-{{ $name }}
+    environment: {{ $.Values.environment }}
+
+spec:
+  replicas: {{ $service.replicas }}
+
+  revisionHistoryLimit: 3
+
+  strategy:
+    type: RollingUpdate
+
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  selector:
+    matchLabels:
+      app: framefeed-{{ $name }}
+
+  template:
+    metadata:
+      labels:
+        app: framefeed-{{ $name }}
+        component: {{ $name }}
+        environment: {{ $.Values.environment }}
+
+    spec:
+      serviceAccountName: framefeed-{{ $name }}
+
+      terminationGracePeriodSeconds: 30
+
+      containers:
+        - name: {{ $name }}
+
+          image: {{ include "framefeed.image" (dict "root" $ "digest" $service.digest) | quote }}
+
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+
+          ports:
+            - name: http
+              containerPort: {{ $.Values.containerPort }}
+              protocol: TCP
+
+          env:
+            - name: ROLE
+              value: {{ $name | quote }}
+
+          envFrom:
+            {{- include "framefeed.envFrom" $ | nindent 12 }}
+
+          securityContext:
+            {{- include "framefeed.securityContext" $ | nindent 12 }}
+
+          resources:
+            {{- toYaml $service.resources | nindent 12 }}
+
+          {{- include "framefeed.probes" $ | nindent 10 }}
+
+{{- end }}
+
+---
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: framefeed-worker
+
+  labels:
+    app: framefeed-worker
+    environment: {{ .Values.environment }}
+
+spec:
+  replicas: {{ .Values.worker.replicas }}
+
+  revisionHistoryLimit: 3
+
+  strategy:
+    type: RollingUpdate
+
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  selector:
+    matchLabels:
+      app: framefeed-worker
+
+  template:
+    metadata:
+      labels:
+        app: framefeed-worker
+        component: worker
+        environment: {{ .Values.environment }}
+
+    spec:
+      serviceAccountName: framefeed-worker
+
+      terminationGracePeriodSeconds: 120
+
+      containers:
+        - name: worker
+
+          image: {{ include "framefeed.image" (dict "root" . "digest" .Values.worker.digest) | quote }}
+
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+
+          command:
+            - python
+            - -m
+            - app.worker
+
+          envFrom:
+            {{- include "framefeed.envFrom" . | nindent 12 }}
+
+          securityContext:
+            {{- include "framefeed.securityContext" . | nindent 12 }}
+
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}

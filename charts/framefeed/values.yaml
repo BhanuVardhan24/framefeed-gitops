@@ -1,0 +1,112 @@
+environment: production
+
+image:
+  repository: 873655192088.dkr.ecr.ap-south-1.amazonaws.com/framefeed/app
+
+  pullPolicy: IfNotPresent
+
+  digest: ""
+
+configMapName: framefeed-config
+
+secretName: framefeed-runtime
+
+containerPort: 8000
+
+web:
+  replicas: 2
+
+  digest: ""
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+services:
+  photos:
+    replicas: 1
+    digest: ""
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  reels:
+    replicas: 1
+    digest: ""
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  posts:
+    replicas: 1
+    digest: ""
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+worker:
+  replicas: 1
+
+  digest: ""
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+ingress:
+  enabled: true
+
+  className: alb
+
+  loadBalancerName: framefeed-production
+
+  scheme: internet-facing
+
+  targetType: ip
+
+  inboundCidrs: "0.0.0.0/0"
+
+  healthCheckPath: /ready
+
+rollout:
+  revisionHistoryLimit: 4
+
+  scaleDownDelaySeconds: 60
+
+  steps:
+    - setWeight: 10
+
+    - pause: {}
+
+    - setWeight: 25
+
+    - pause: {}
+
+    - setWeight: 50
+
+    - pause: {}
+
+    - setWeight: 100
