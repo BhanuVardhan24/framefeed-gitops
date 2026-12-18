@@ -1,0 +1,64 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+
+metadata:
+  name: framefeed
+  namespace: argocd
+
+spec:
+  description: FrameFeed application deployments
+
+  sourceRepos:
+    - https://github.com/BhanuVardhan24/framefeed-gitops.git
+
+  destinations:
+    - namespace: framefeed
+      server: https://kubernetes.default.svc
+
+    - namespace: framefeed-staging
+      server: https://kubernetes.default.svc
+
+  clusterResourceWhitelist: []
+
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: Service
+
+    - group: ""
+      kind: ConfigMap
+
+    - group: apps
+      kind: Deployment
+
+    - group: apps
+      kind: ReplicaSet
+
+    - group: argoproj.io
+      kind: Rollout
+
+    - group: argoproj.io
+      kind: AnalysisTemplate
+
+    - group: networking.k8s.io
+      kind: Ingress
+
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+
+    - group: policy
+      kind: PodDisruptionBudget
+
+    - group: batch
+      kind: Job
+
+    - group: monitoring.coreos.com
+      kind: ServiceMonitor
+
+    - group: monitoring.coreos.com
+      kind: PrometheusRule
+
+    - group: monitoring.coreos.com
+      kind: PodMonitor
+
+  orphanedResources:
+    warn: true

@@ -1,0 +1,33 @@
+clusterName: framefeed-mumbai
+
+region: ap-south-1
+
+vpcId: vpc-09fa67fd2d829c934
+
+replicaCount: 2
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+
+ingressClass: alb
+
+createIngressClassResource: true
+
+enableShield: false
+
+enableWaf: false
+
+enableWafv2: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+podDisruptionBudget:
+  maxUnavailable: 1
