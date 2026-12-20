@@ -49,6 +49,10 @@ spec:
               containerPort: {{ .Values.containerPort }}
               protocol: TCP
 
+            - name: metrics
+              containerPort: 9102
+              protocol: TCP
+
           env:
             - name: ROLE
               value: "web"

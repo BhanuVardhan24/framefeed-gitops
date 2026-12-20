@@ -1,3 +1,4 @@
+
 {{- range $name, $service := .Values.services }}
 ---
 apiVersion: apps/v1
@@ -48,6 +49,10 @@ spec:
           ports:
             - name: http
               containerPort: {{ $.Values.containerPort }}
+              protocol: TCP
+
+            - name: metrics
+              containerPort: 9102
               protocol: TCP
 
           env:
@@ -112,6 +117,11 @@ spec:
           image: {{ include "framefeed.image" (dict "root" . "digest" .Values.worker.digest) | quote }}
 
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+
+          ports:
+            - name: metrics
+              containerPort: 9102
+              protocol: TCP
 
           command:
             - python
