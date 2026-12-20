@@ -1,0 +1,175 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+
+metadata:
+  name: framefeed-alerts
+  namespace: monitoring
+
+  labels:
+    release: monitoring
+
+spec:
+  groups:
+    - name: framefeed.application
+
+      rules:
+        - alert: FrameFeedHighErrorRate
+
+          expr: |
+            (
+              sum(
+                rate(
+                  framefeed_http_requests_total{
+                    namespace="framefeed",
+                    service_role="web",
+                    status=~"5.."
+                  }[5m]
+                )
+              )
+              /
+              clamp_min(
+                sum(
+                  rate(
+                    framefeed_http_requests_total{
+                      namespace="framefeed",
+                      service_role="web"
+                    }[5m]
+                  )
+                ),
+                0.001
+              )
+            ) > 0.05
+
+          for: 2m
+
+          labels:
+            severity: critical
+            project: framefeed
+
+          annotations:
+            summary: "FrameFeed gateway error rate exceeds 5%"
+
+        - alert: FrameFeedHighLatency
+
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (
+                rate(
+                  framefeed_http_duration_seconds_bucket{
+                    namespace="framefeed",
+                    service_role="web"
+                  }[5m]
+                )
+              )
+            ) > 1
+
+          for: 3m
+
+          labels:
+            severity: warning
+            project: framefeed
+
+          annotations:
+            summary: "FrameFeed gateway P95 latency exceeds 1 second"
+
+        - alert: FrameFeedContainerRestarts
+
+          expr: |
+            sum by (pod) (
+              increase(
+                kube_pod_container_status_restarts_total{
+                  namespace="framefeed"
+                }[10m]
+              )
+            ) > 2
+
+          for: 1m
+
+          labels:
+            severity: warning
+            project: framefeed
+
+          annotations:
+            summary: "Container repeatedly restarting in {{ $labels.pod }}"
+
+        - alert: FrameFeedWorkerUnavailable
+
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="framefeed",
+              deployment="framefeed-worker"
+            } < 1
+
+          for: 2m
+
+          labels:
+            severity: critical
+            project: framefeed
+
+          annotations:
+            summary: "FrameFeed media worker unavailable"
+
+        - alert: FrameFeedMediaProcessingFailures
+
+          expr: |
+            sum(
+              increase(
+                framefeed_media_processed_total{
+                  namespace="framefeed",
+                  result="failure"
+                }[10m]
+              )
+            ) >= 3
+
+          for: 1m
+
+          labels:
+            severity: warning
+            project: framefeed
+
+          annotations:
+            summary: "Repeated media processing failures"
+
+        - alert: FrameFeedRedisErrors
+
+          expr: |
+            sum(
+              increase(
+                framefeed_cache_requests_total{
+                  namespace="framefeed",
+                  result="error"
+                }[5m]
+              )
+            ) >= 5
+
+          for: 1m
+
+          labels:
+            severity: warning
+            project: framefeed
+
+          annotations:
+            summary: "Redis errors detected during timeline requests"
+
+        - alert: FrameFeedWebUnavailable
+
+          expr: |
+            (
+              sum(
+                kube_pod_status_ready{
+                  namespace="framefeed",
+                  pod=~"framefeed-web-.*",
+                  condition="true"
+                }
+              ) or vector(0)
+            ) < 1
+
+          for: 1m
+
+          labels:
+            severity: critical
+            project: framefeed
+
+          annotations:
+            summary: "No ready FrameFeed gateway pods"

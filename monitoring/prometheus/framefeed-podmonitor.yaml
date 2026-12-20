@@ -1,0 +1,46 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+
+metadata:
+  name: framefeed-application
+
+  namespace: monitoring
+
+  labels:
+    release: monitoring
+
+spec:
+  namespaceSelector:
+    matchNames:
+      - framefeed
+
+  selector:
+    matchExpressions:
+      - key: component
+        operator: In
+        values:
+          - web
+          - photos
+          - reels
+          - posts
+          - worker
+
+  podMetricsEndpoints:
+    - port: metrics
+
+      path: /metrics
+
+      interval: 30s
+
+      scrapeTimeout: 10s
+
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_pod_label_rollouts_pod_template_hash
+
+          targetLabel: rollout_hash
+
+        - sourceLabels:
+            - __meta_kubernetes_pod_label_component
+
+          targetLabel: component

@@ -39,3 +39,9 @@ ingress:
   inboundCidrs: "0.0.0.0/0"
 
   healthCheckPath: /ready
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPU: 60

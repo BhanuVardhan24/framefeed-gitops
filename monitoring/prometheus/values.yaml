@@ -1,0 +1,198 @@
+fullnameOverride: monitoring
+
+defaultRules:
+  create: true
+
+  rules:
+    etcd: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeControllerManager: false
+
+kubeEtcd:
+  enabled: false
+
+kubeControllerManager:
+  enabled: false
+
+kubeScheduler:
+  enabled: false
+
+kubeProxy:
+  enabled: false
+
+kubeStateMetrics:
+  enabled: true
+
+nodeExporter:
+  enabled: true
+
+prometheusOperator:
+  enabled: true
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+prometheus:
+  enabled: true
+
+  service:
+    type: ClusterIP
+
+  prometheusSpec:
+    replicas: 1
+
+    retention: 5d
+
+    retentionSize: "12GB"
+
+    scrapeInterval: 30s
+
+    evaluationInterval: 30s
+
+    walCompression: true
+
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+    podMonitorSelectorNilUsesHelmValues: false
+
+    ruleSelectorNilUsesHelmValues: false
+
+    serviceMonitorSelector: {}
+
+    serviceMonitorNamespaceSelector: {}
+
+    podMonitorSelector: {}
+
+    podMonitorNamespaceSelector: {}
+
+    ruleSelector: {}
+
+    ruleNamespaceSelector: {}
+
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+
+      limits:
+        cpu: 1200m
+        memory: 2Gi
+
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: framefeed-monitoring-gp3
+
+          accessModes:
+            - ReadWriteOnce
+
+          resources:
+            requests:
+              storage: 15Gi
+
+grafana:
+  enabled: true
+
+  replicas: 1
+
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+
+  service:
+    type: ClusterIP
+
+    port: 80
+
+  deploymentStrategy:
+    type: Recreate
+
+  persistence:
+    enabled: true
+    storageClassName: framefeed-monitoring-gp3
+    size: 3Gi
+
+  defaultDashboardsEnabled: true
+
+  defaultDashboardsTimezone: Asia/Kolkata
+
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: monitoring
+
+    datasources:
+      enabled: true
+      defaultDatasourceEnabled: true
+      uid: prometheus
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+
+    limits:
+      cpu: 500m
+      memory: 768Mi
+
+alertmanager:
+  enabled: true
+
+  service:
+    type: ClusterIP
+
+  alertmanagerSpec:
+    replicas: 1
+
+    retention: 48h
+
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+
+      limits:
+        cpu: 250m
+        memory: 256Mi
+
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: framefeed-monitoring-gp3
+
+          accessModes:
+            - ReadWriteOnce
+
+          resources:
+            requests:
+              storage: 2Gi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 48Mi
+
+    limits:
+      cpu: 150m
+      memory: 128Mi

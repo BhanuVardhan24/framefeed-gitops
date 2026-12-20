@@ -58,6 +58,13 @@ spec:
       jsonPointers:
         - /spec/selector/rollouts-pod-template-hash
 
+    - group: argoproj.io
+      kind: Rollout
+      name: framefeed-web
+
+      jsonPointers:
+        - /spec/replicas
+
     - group: networking.k8s.io
       kind: Ingress
       name: framefeed-web
