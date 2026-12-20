@@ -3,7 +3,7 @@ environment: production
 image:
   repository: 873655192088.dkr.ecr.ap-south-1.amazonaws.com/framefeed/app
 
-  digest: "sha256:91bb095785d27199cc56b890751514a19d01e6002b4b908d695e7b01d29a9d18"
+  digest: "sha256:d4dc020e99e8ac7b1632b1eb9fa33a3ea115b5f2f8a13c0f4a2439883caf3b73 "
 
   pullPolicy: IfNotPresent
 
