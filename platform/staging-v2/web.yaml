@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: framefeed-v2-web
+  namespace: framefeed-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: framefeed-v2-web
+  template:
+    metadata:
+      labels:
+        app: framefeed-v2-web
+        version: v2
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: __V2_IMAGE__
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: framefeed-v2-config
+            - secretRef:
+                name: framefeed-v2-lab
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: framefeed-v2-web
+  namespace: framefeed-staging
+spec:
+  selector:
+    app: framefeed-v2-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
