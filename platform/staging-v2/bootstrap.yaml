@@ -1,0 +1,105 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: framefeed-v2-bootstrap
+  namespace: framefeed-staging
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: bootstrap
+          image: __V2_IMAGE__
+          command:
+            - python
+            - -u
+            - -c
+          args:
+            - |
+              import runpy
+              import uuid
+
+              runpy.run_module(
+                  "app.init",
+                  run_name="__main__"
+              )
+
+              from app.core import db
+
+              print("Seeding existing V1-compatible data")
+
+              with db() as conn:
+                  for number in range(1, 10):
+                      ident = str(
+                          uuid.uuid5(
+                              uuid.NAMESPACE_DNS,
+                              f"framefeed-staging-{number}"
+                          )
+                      )
+
+                      conn.execute(
+                          """
+                          INSERT INTO items(
+                              id, author, kind,
+                              body, state, created
+                          )
+                          VALUES(
+                              %s, 'bhanu', 'posts',
+                              %s, 'ready',
+                              now() - (%s * interval '1 minute')
+                          )
+                          ON CONFLICT DO NOTHING
+                          """,
+                          (
+                              ident,
+                              f"Staging timeline post {number}",
+                              number
+                          )
+                      )
+
+                  conn.execute(
+                      "UPDATE revision SET rev = rev + 1 WHERE id = 1"
+                  )
+
+                  before = conn.execute(
+                      "SELECT count(*) AS n FROM items"
+                  ).fetchone()["n"]
+
+              print("Rows before migration:", before)
+
+              runpy.run_module(
+                  "app.migrations.v2_expand",
+                  run_name="__main__"
+              )
+
+              with db() as conn:
+                  after = conn.execute(
+                      "SELECT count(*) AS n FROM items"
+                  ).fetchone()["n"]
+
+              print("Rows after migration:", after)
+
+              if before != after:
+                  raise RuntimeError(
+                      "Migration changed existing record count"
+                  )
+
+              if after < 9:
+                  raise RuntimeError("Missing staging fixtures")
+
+              print("Staging bootstrap passed")
+          envFrom:
+            - configMapRef:
+                name: framefeed-v2-config
+            - secretRef:
+                name: framefeed-v2-lab
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
