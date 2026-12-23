@@ -1,0 +1,182 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __JOB_NAME__
+  namespace: framefeed
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app: framefeed-recovery-check
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: verify
+          image: __IMAGE__
+          command:
+            - python
+            - -u
+            - -c
+          args:
+            - |
+              import hashlib
+              import json
+              import os
+              from urllib.parse import urlparse
+
+              import psycopg
+
+              source = urlparse(
+                  os.environ["DATABASE_URL"]
+              )
+
+              host = os.environ["CHECK_HOST"]
+
+              print("Checking database:", host)
+
+              with psycopg.connect(
+                  os.environ["DATABASE_URL"],
+                  host=host,
+                  sslmode="require",
+                  connect_timeout=15
+              ) as conn:
+
+                  conn.execute(
+                      "SET TRANSACTION ISOLATION LEVEL "
+                      "REPEATABLE READ, READ ONLY"
+                  )
+
+                  queries = {
+                      "users": """
+                          SELECT name
+                          FROM users
+                          ORDER BY name
+                      """,
+                      "items": """
+                          SELECT
+                              id::text,
+                              author,
+                              kind,
+                              body,
+                              state,
+                              version,
+                              attempts,
+                              extract(epoch FROM created)
+                          FROM items
+                          ORDER BY id
+                      """,
+                      "likes": """
+                          SELECT item::text, username
+                          FROM likes
+                          ORDER BY item, username
+                      """,
+                      "comments": """
+                          SELECT
+                              id,
+                              item::text,
+                              username,
+                              body
+                          FROM comments
+                          ORDER BY id
+                      """
+                  }
+
+                  result = {}
+
+                  for table, query in queries.items():
+                      rows = conn.execute(query).fetchall()
+
+                      encoded = json.dumps(
+                          rows,
+                          default=str,
+                          separators=(",", ":")
+                      ).encode()
+
+                      result[table] = {
+                          "count": len(rows),
+                          "fingerprint": hashlib.sha256(
+                              encoded
+                          ).hexdigest()
+                      }
+
+                  marker = conn.execute(
+                      """
+                      SELECT count(*)
+                      FROM items
+                      WHERE body = %s
+                        AND state = 'ready'
+                      """,
+                      (
+                          "FrameFeed V3 - Recovery validation",
+                      )
+                  ).fetchone()[0]
+
+                  comment = conn.execute(
+                      """
+                      SELECT count(*)
+                      FROM comments
+                      WHERE body = %s
+                      """,
+                      (
+                          "V3 database recovery verification",
+                      )
+                  ).fetchone()[0]
+
+                  result["recovery_post"] = marker
+                  result["recovery_comment"] = comment
+
+                  result["cursor_index"] = conn.execute(
+                      """
+                      SELECT EXISTS (
+                          SELECT 1
+                          FROM pg_index
+                          WHERE indexrelid =
+                              to_regclass(
+                                  'public.items_ready_cursor_v2'
+                              )
+                            AND indisvalid
+                      )
+                      """
+                  ).fetchone()[0]
+
+                  print(
+                      "RESULT=" + json.dumps(
+                          result,
+                          sort_keys=True
+                      )
+                  )
+
+                  if marker < 1:
+                      raise RuntimeError(
+                          "Recovery post missing"
+                      )
+
+                  if comment < 1:
+                      raise RuntimeError(
+                          "Recovery comment missing"
+                      )
+
+                  if not result["cursor_index"]:
+                      raise RuntimeError(
+                          "Cursor index missing"
+                      )
+
+                  print("Database verification successful")
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: framefeed-runtime
+                  key: DATABASE_URL
+            - name: CHECK_HOST
+              value: "__CHECK_HOST__"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
