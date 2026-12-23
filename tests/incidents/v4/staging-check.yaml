@@ -1,0 +1,178 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: framefeed-v4-staging-check
+  namespace: framefeed-staging
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app: framefeed-v4-staging-check
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+
+      containers:
+        - name: validation
+          image: __V4_IMAGE__
+
+          command:
+            - python
+            - -u
+            - -c
+
+          args:
+            - |
+              import os
+              import uuid
+              from unittest.mock import MagicMock
+
+              os.environ["SESSION_KEY"] = uuid.uuid4().hex
+
+              from fastapi.testclient import TestClient
+              from app import main
+
+              main.role = "web"
+
+              database = MagicMock()
+              conn = database.return_value.__enter__.return_value
+
+              conn.execute.return_value.fetchone.return_value = {
+                  "rev": 1,
+                  "pw": main.ph.hash("stage-test-password")
+              }
+
+              conn.execute.return_value.fetchall.return_value = []
+
+              main.db = database
+
+              main.cache = MagicMock()
+              main.cache.get.return_value = None
+
+              client = TestClient(
+                  main.api,
+                  raise_server_exceptions=False
+              )
+
+              def verify(condition, message):
+                  if not condition:
+                      raise RuntimeError(message)
+                  print("PASS", message)
+
+              response = client.get("/release")
+              verify(
+                  response.status_code == 200
+                  and response.json()["version"] == "v4",
+                  "V4 image verified"
+              )
+
+              response = client.get("/health")
+              verify(
+                  response.status_code == 200,
+                  "Health endpoint reachable"
+              )
+
+              response = client.get(
+                  "/feed/all",
+                  headers={
+                      "X-FrameFeed-Drill": "phase16"
+                  }
+              )
+
+              verify(
+                  response.status_code == 401,
+                  "Unauthenticated requests rejected"
+              )
+
+              response = client.post(
+                  "/auth/login",
+                  headers={
+                      "X-Framefeed": "1"
+                  },
+                  json={
+                      "name": "stageuser",
+                      "pw": "stage-test-password"
+                  }
+              )
+
+              verify(
+                  response.status_code == 200,
+                  "Synthetic authentication succeeded"
+              )
+
+              response = client.get("/feed/all")
+
+              verify(
+                  response.status_code == 200,
+                  "Ordinary timeline request succeeds"
+              )
+
+              response = client.get(
+                  "/feed/all",
+                  headers={
+                      "X-FrameFeed-Drill": "phase16"
+                  }
+              )
+
+              verify(
+                  response.status_code == 500,
+                  "Controlled regression reproduced"
+              )
+
+              verify(
+                  response.json()["detail"]["code"] == "FF-V4-001",
+                  "Expected error code verified"
+              )
+
+              response = client.get("/feed/all")
+
+              verify(
+                  response.status_code == 200,
+                  "Ordinary timeline remains functional"
+              )
+
+              print("V4 controlled staging validation completed")
+
+          env:
+            - name: ROLE
+              value: web
+
+            - name: AWS_REGION
+              value: ap-south-1
+
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+
+            - name: AWS_ACCESS_KEY_ID
+              value: staging-placeholder
+
+            - name: AWS_SECRET_ACCESS_KEY
+              value: staging-placeholder
+
+            - name: DATABASE_URL
+              value: postgresql://stage:unused@127.0.0.1/framefeed
+
+            - name: REDIS_URL
+              value: redis://127.0.0.1:6379/0
+
+            - name: RAW_BUCKET
+              value: staging-unused-raw
+
+            - name: DERIVED_BUCKET
+              value: staging-unused-derived
+
+            - name: QUEUE_URL
+              value: unused
+
+            - name: UPLOAD_TABLE
+              value: unused
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
